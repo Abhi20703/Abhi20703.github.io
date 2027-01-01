@@ -1,0 +1,27 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><meta name="robots" content="noindex"><title>Edit portfolio</title>
+<style>body{font:16px system-ui;max-width:620px;margin:auto;padding:20px;background:#f7f9f8;color:#20231f}input,textarea,select,button{font:inherit;width:100%;box-sizing:border-box;padding:11px;margin:5px 0;border:1px solid #b9c7c2;border-radius:6px}button{background:#0f6b5c;color:#fff;cursor:pointer}li{display:flex;justify-content:space-between;align-items:center;gap:10px}li button{width:auto;background:#8b2e2e}#msg{position:sticky;bottom:0;background:#fff3c4;padding:10px}</style></head><body>
+<h1>Edit portfolio</h1><p><a href="index.html">View site</a></p>
+<h2>1. Connect to GitHub</h2>
+<input id="repo" placeholder="username/repository"><input id="token" type="password" placeholder="Fine-grained access token"><button id="connect">Connect and load</button>
+<h2>2. Add or remove items</h2><select id="type"></select><div id="form"></div><button id="add">Add item</button><ul id="list"></ul>
+<h2>3. Publish</h2><button id="publish">Publish changes</button><button id="download">Download data.js instead</button>
+<h2>Photo or résumé</h2><p>Uploads straight away. Photo must be a JPG.</p><select id="slot"><option value="assets/photo.jpg">Photo (JPG)</option><option value="assets/Abhishek-Swami-Resume.pdf">Résumé (PDF)</option></select><input type="file" id="file" accept=".jpg,.jpeg,.pdf"><button id="upload">Upload file</button>
+<p id="msg" role="status">Connect first so you edit the latest version.</p>
+<script src="data.js"></script><script>
+const $=i=>document.getElementById(i);let data=window.PORTFOLIO,sha=null;
+const F={projects:["title","subtitle","category","year","description","stack","github","demo"],certifications:["name","issuer","date","credential"],achievements:["title","organization","date","details","link"],experience:["role","organization","period","details"]};
+const say=t=>$("msg").textContent=t;
+$("repo").value=localStorage.getItem("repo")||"";
+async function api(path,opt={}){const r=await fetch(`https://api.github.com/repos/${$("repo").value.trim()}/contents/${path}`,{cache:"no-store",...opt,headers:{Authorization:"Bearer "+$("token").value.trim(),Accept:"application/vnd.github+json"}});if(!r.ok)throw Error(r.status===404?"Not found (check repository name and token access)":"GitHub error "+r.status);return r.json()}
+const b64=bytes=>{let s="";bytes.forEach(b=>s+=String.fromCharCode(b));return btoa(s)};
+function draw(){const t=$("type").value;$("list").replaceChildren(...data[t].map((x,i)=>{const li=document.createElement("li"),b=document.createElement("button");li.textContent=x.title||x.name||x.role;b.textContent="Remove";b.onclick=()=>{data[t].splice(i,1);draw();say("Removed. Publish to save.")};li.append(b);return li}))}
+function form(){$("form").innerHTML=F[$("type").value].map(k=>`<input data-k="${k}" placeholder="${k==="stack"?"stack (comma separated)":k==="credential"?"certificate link":k}">`).join("");draw()}
+$("type").innerHTML=Object.keys(F).map(k=>`<option>${k}</option>`).join("");$("type").onchange=form;form();
+$("add").onclick=()=>{const o={};$("form").querySelectorAll("input").forEach(i=>o[i.dataset.k]=i.value.trim());const t=$("type").value;if(!o[F[t][0]])return say("Fill in the "+F[t][0]+" first.");if(t==="projects"){o.stack=o.stack.split(",").map(s=>s.trim()).filter(Boolean);o.visual="custom"}data[t].unshift(o);form();say("Added. Publish to save.")};
+const text=()=>"window.PORTFOLIO = "+JSON.stringify(data,null,1)+";\n";
+const run=f=>async()=>{try{await f()}catch(e){say(e.message)}};
+$("connect").onclick=run(async()=>{const r=await api("data.js");const src=new TextDecoder().decode(Uint8Array.from(atob(r.content.replace(/\n/g,"")),c=>c.charCodeAt(0)));const w={};new Function("window",src)(w);data=w.PORTFOLIO;sha=r.sha;localStorage.setItem("repo",$("repo").value.trim());form();say("Connected. Latest content loaded.")});
+$("publish").onclick=run(async()=>{if(!sha)return say("Connect first.");const r=await api("data.js",{method:"PUT",body:JSON.stringify({message:"Update portfolio",content:b64(new TextEncoder().encode(text())),sha})});sha=r.content.sha;say("Published. The site updates in a minute or two.")});
+$("upload").onclick=run(async()=>{const f=$("file").files[0],path=$("slot").value;if(!sha||!f)return say("Connect and choose a file first.");if(!f.name.toLowerCase().match(path.endsWith("pdf")?/\.pdf$/:/\.jpe?g$/))return say("Wrong file type for this slot.");let old;try{old=(await api(path)).sha}catch{}await api(path,{method:"PUT",body:JSON.stringify({message:"Upload "+path,content:b64(new Uint8Array(await f.arrayBuffer())),sha:old})});say("Uploaded. The site updates in a minute or two.")});
+$("download").onclick=()=>{const a=document.createElement("a");a.href=URL.createObjectURL(new Blob([text()]));a.download="data.js";a.click()};
+</script></body></html>
